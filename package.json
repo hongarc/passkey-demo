@@ -1,0 +1,19 @@
+{
+  "name": "bio",
+  "module": "index.ts",
+  "type": "module",
+  "scripts": {
+    "server": "bun run server.ts",
+    "client": "bun run client.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/express": "^5.0.6"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "express": "^5.2.1"
+  }
+}

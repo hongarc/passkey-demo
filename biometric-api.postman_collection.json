@@ -1,0 +1,866 @@
+{
+  "info": {
+    "name": "Everfit Passkey Login",
+    "description": "Full PRD test suite — run in order with Collection Runner.\nServer: `rm biometric.db && bun run server.ts`\nSeed user: demo@everfit.io / password123",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "userId", "value": "user-demo-001" },
+    { "key": "email", "value": "demo@everfit.io" },
+    { "key": "password", "value": "password123" },
+    { "key": "token", "value": "" },
+    { "key": "passkeyTokenA", "value": "" },
+    { "key": "publicKeyA", "value": "" },
+    { "key": "privateKeyA", "value": "" },
+    { "key": "credentialIdA", "value": "" },
+    { "key": "publicKeyB", "value": "" },
+    { "key": "privateKeyB", "value": "" },
+    { "key": "credentialIdB", "value": "" },
+    { "key": "challenge", "value": "" },
+    { "key": "signature", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Phase 1: Password Login",
+      "item": [
+        {
+          "name": "1.1 Password login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login successful', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.loginMethod).to.eql('password');",
+                  "    pm.expect(json.token).to.be.a('string');",
+                  "    pm.collectionVariables.set('token', json.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"deviceId\": \"device-a\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "1.2 Wrong password (expect 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Wrong password rejected', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().error).to.eql('Invalid email or password');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"wrong\",\n  \"deviceId\": \"device-a\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Phase 2: Passkey Registration",
+      "item": [
+        {
+          "name": "2.1 Check passkey prompt (should show)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Should prompt for passkey', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().shouldPrompt).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "url": {
+              "raw": "{{baseUrl}}/passkey/should-prompt?deviceId=device-a&supportsPasskeys=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["passkey", "should-prompt"],
+              "query": [
+                { "key": "deviceId", "value": "device-a" },
+                { "key": "supportsPasskeys", "value": "true" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "2.2 Generate keys (iPhone)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Keys generated', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.collectionVariables.set('publicKeyA', JSON.stringify(json.publicKey));",
+                  "    pm.collectionVariables.set('privateKeyA', JSON.stringify(json.privateKey));",
+                  "    pm.collectionVariables.set('credentialIdA', json.credentialId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"deviceName\": \"iPhone 15\" }",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/test/keygen", "host": ["{{baseUrl}}"], "path": ["test", "keygen"] }
+          }
+        },
+        {
+          "name": "2.3 Register options (get challenge)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Registration options received', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.rp.name).to.eql('Everfit');",
+                  "    pm.expect(json.challenge).to.be.a('string');",
+                  "    pm.collectionVariables.set('challenge', json.challenge);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrl}}/passkey/register/options", "host": ["{{baseUrl}}"], "path": ["passkey", "register", "options"] }
+          }
+        },
+        {
+          "name": "2.4 Sign registration challenge",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Signed', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set('signature', pm.response.json().signature);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"privateKey\": {{privateKeyA}},\n  \"data\": \"{{challenge}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/test/sign", "host": ["{{baseUrl}}"], "path": ["test", "sign"] }
+          }
+        },
+        {
+          "name": "2.5 Register verify (complete)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Passkey registered', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.success).to.be.true;",
+                  "    pm.expect(json.totalCredentials).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"publicKey\": {{publicKeyA}},\n  \"credentialId\": \"{{credentialIdA}}\",\n  \"signature\": \"{{signature}}\",\n  \"deviceName\": \"iPhone 15\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/passkey/register/verify", "host": ["{{baseUrl}}"], "path": ["passkey", "register", "verify"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Phase 3: Passkey Login",
+      "item": [
+        {
+          "name": "3.1 Login options (allowCredentials)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login options received', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.allowCredentials.length).to.be.above(0);",
+                  "    pm.collectionVariables.set('challenge', json.challenge);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/passkey/login/options", "host": ["{{baseUrl}}"], "path": ["passkey", "login", "options"] }
+          }
+        },
+        {
+          "name": "3.2 Sign login challenge",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Signed', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set('signature', pm.response.json().signature);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"privateKey\": {{privateKeyA}},\n  \"data\": \"{{challenge}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/test/sign", "host": ["{{baseUrl}}"], "path": ["test", "sign"] }
+          }
+        },
+        {
+          "name": "3.3 Login verify",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Passkey login successful', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.loginMethod).to.eql('passkey');",
+                  "    pm.expect(json.token).to.be.a('string');",
+                  "    pm.collectionVariables.set('passkeyTokenA', json.token);",
+                  "    pm.collectionVariables.set('token', json.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"credentialId\": \"{{credentialIdA}}\",\n  \"signature\": \"{{signature}}\",\n  \"deviceId\": \"device-a\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/passkey/login/verify", "host": ["{{baseUrl}}"], "path": ["passkey", "login", "verify"] }
+          }
+        },
+        {
+          "name": "3.4 Verify profile shows passkey login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Profile shows passkey login', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.session.loginMethod).to.eql('passkey');",
+                  "    pm.expect(json.user.email).to.eql(pm.collectionVariables.get('email'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrl}}/me/profile", "host": ["{{baseUrl}}"], "path": ["me", "profile"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Phase 4: Multi-Device",
+      "item": [
+        {
+          "name": "4.1 Password login Device B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Device B login', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set('token', pm.response.json().token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"deviceId\": \"device-b\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          }
+        },
+        {
+          "name": "4.2 Generate keys (MacBook)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Keys generated', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.collectionVariables.set('publicKeyB', JSON.stringify(json.publicKey));",
+                  "    pm.collectionVariables.set('privateKeyB', JSON.stringify(json.privateKey));",
+                  "    pm.collectionVariables.set('credentialIdB', json.credentialId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"deviceName\": \"MacBook Pro\" }",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/test/keygen", "host": ["{{baseUrl}}"], "path": ["test", "keygen"] }
+          }
+        },
+        {
+          "name": "4.3 Register passkey Device B",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "const token = pm.collectionVariables.get('token');",
+                  "",
+                  "pm.sendRequest({",
+                  "    url: baseUrl + '/passkey/register/options',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }",
+                  "}, function (err, res) {",
+                  "    const challenge = res.json().challenge;",
+                  "    const privateKey = JSON.parse(pm.collectionVariables.get('privateKeyB'));",
+                  "",
+                  "    pm.sendRequest({",
+                  "        url: baseUrl + '/test/sign',",
+                  "        method: 'POST',",
+                  "        header: { 'Content-Type': 'application/json' },",
+                  "        body: { mode: 'raw', raw: JSON.stringify({ privateKey, data: challenge }) }",
+                  "    }, function (err, res) {",
+                  "        pm.collectionVariables.set('signature', res.json().signature);",
+                  "    });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('2nd passkey registered', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().totalCredentials).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"publicKey\": {{publicKeyB}},\n  \"credentialId\": \"{{credentialIdB}}\",\n  \"signature\": \"{{signature}}\",\n  \"deviceName\": \"MacBook Pro\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/passkey/register/verify", "host": ["{{baseUrl}}"], "path": ["passkey", "register", "verify"] }
+          }
+        },
+        {
+          "name": "4.4 Passkey login Device B",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "const userId = pm.collectionVariables.get('userId');",
+                  "",
+                  "pm.sendRequest({",
+                  "    url: baseUrl + '/passkey/login/options',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json' },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ userId }) }",
+                  "}, function (err, res) {",
+                  "    const challenge = res.json().challenge;",
+                  "    const privateKey = JSON.parse(pm.collectionVariables.get('privateKeyB'));",
+                  "",
+                  "    pm.sendRequest({",
+                  "        url: baseUrl + '/test/sign',",
+                  "        method: 'POST',",
+                  "        header: { 'Content-Type': 'application/json' },",
+                  "        body: { mode: 'raw', raw: JSON.stringify({ privateKey, data: challenge }) }",
+                  "    }, function (err, res) {",
+                  "        pm.collectionVariables.set('signature', res.json().signature);",
+                  "    });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Passkey login Device B', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.loginMethod).to.eql('passkey');",
+                  "    pm.collectionVariables.set('token', json.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"credentialId\": \"{{credentialIdB}}\",\n  \"signature\": \"{{signature}}\",\n  \"deviceId\": \"device-b\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/passkey/login/verify", "host": ["{{baseUrl}}"], "path": ["passkey", "login", "verify"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Phase 5: Passkey Management",
+      "item": [
+        {
+          "name": "5.1 List all passkeys",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('2 passkeys listed with lastUsedAt', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const list = pm.response.json();",
+                  "    pm.expect(list.length).to.eql(2);",
+                  "    pm.expect(list[0].lastUsedAt).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrl}}/passkey/list", "host": ["{{baseUrl}}"], "path": ["passkey", "list"] }
+          }
+        },
+        {
+          "name": "5.2 Remove iPhone passkey (password required)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Passkey removed', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.success).to.be.true;",
+                  "    pm.expect(json.remainingCredentials).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"credentialId\": \"{{credentialIdA}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/passkey/remove", "host": ["{{baseUrl}}"], "path": ["passkey", "remove"] }
+          }
+        },
+        {
+          "name": "5.3 Old session still works (Rule 6)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Rule 6: old session still valid after revocation', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().session.loginMethod).to.eql('passkey');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{passkeyTokenA}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrl}}/me/profile", "host": ["{{baseUrl}}"], "path": ["me", "profile"] }
+          }
+        },
+        {
+          "name": "5.4 Revoked passkey login fails",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "const userId = pm.collectionVariables.get('userId');",
+                  "",
+                  "pm.sendRequest({",
+                  "    url: baseUrl + '/passkey/login/options',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json' },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ userId }) }",
+                  "}, function (err, res) {",
+                  "    const challenge = res.json().challenge;",
+                  "    const privateKey = JSON.parse(pm.collectionVariables.get('privateKeyA'));",
+                  "",
+                  "    pm.sendRequest({",
+                  "        url: baseUrl + '/test/sign',",
+                  "        method: 'POST',",
+                  "        header: { 'Content-Type': 'application/json' },",
+                  "        body: { mode: 'raw', raw: JSON.stringify({ privateKey, data: challenge }) }",
+                  "    }, function (err, res) {",
+                  "        pm.collectionVariables.set('signature', res.json().signature);",
+                  "    });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Revoked passkey rejected', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "    pm.expect(pm.response.json().error).to.eql('Unknown credential');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"credentialId\": \"{{credentialIdA}}\",\n  \"signature\": \"{{signature}}\",\n  \"deviceId\": \"device-a\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/passkey/login/verify", "host": ["{{baseUrl}}"], "path": ["passkey", "login", "verify"] }
+          }
+        },
+        {
+          "name": "5.5 MacBook passkey still works",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "const userId = pm.collectionVariables.get('userId');",
+                  "",
+                  "pm.sendRequest({",
+                  "    url: baseUrl + '/passkey/login/options',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json' },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ userId }) }",
+                  "}, function (err, res) {",
+                  "    const challenge = res.json().challenge;",
+                  "    const privateKey = JSON.parse(pm.collectionVariables.get('privateKeyB'));",
+                  "",
+                  "    pm.sendRequest({",
+                  "        url: baseUrl + '/test/sign',",
+                  "        method: 'POST',",
+                  "        header: { 'Content-Type': 'application/json' },",
+                  "        body: { mode: 'raw', raw: JSON.stringify({ privateKey, data: challenge }) }",
+                  "    }, function (err, res) {",
+                  "        pm.collectionVariables.set('signature', res.json().signature);",
+                  "    });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('MacBook passkey still works', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().loginMethod).to.eql('passkey');",
+                  "    pm.collectionVariables.set('token', pm.response.json().token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"credentialId\": \"{{credentialIdB}}\",\n  \"signature\": \"{{signature}}\",\n  \"deviceId\": \"device-b\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/passkey/login/verify", "host": ["{{baseUrl}}"], "path": ["passkey", "login", "verify"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Phase 6: Prompt Dismissal",
+      "item": [
+        {
+          "name": "6.1 Check prompt on Device C",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Should prompt on new device', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().shouldPrompt).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "url": {
+              "raw": "{{baseUrl}}/passkey/should-prompt?deviceId=device-c&supportsPasskeys=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["passkey", "should-prompt"],
+              "query": [
+                { "key": "deviceId", "value": "device-c" },
+                { "key": "supportsPasskeys", "value": "true" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "6.2 Dismiss prompt 3 times",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "const token = pm.collectionVariables.get('token');",
+                  "",
+                  "for (let i = 0; i < 2; i++) {",
+                  "    pm.sendRequest({",
+                  "        url: baseUrl + '/passkey/dismiss-prompt',",
+                  "        method: 'POST',",
+                  "        header: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },",
+                  "        body: { mode: 'raw', raw: JSON.stringify({ deviceId: 'device-c' }) }",
+                  "    }, function () {});",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Dismissed 3 times', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().dismissCount).to.eql(3);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deviceId\": \"device-c\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/passkey/dismiss-prompt", "host": ["{{baseUrl}}"], "path": ["passkey", "dismiss-prompt"] }
+          }
+        },
+        {
+          "name": "6.3 Prompt no longer shows",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Prompt dismissed permanently', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.shouldPrompt).to.be.false;",
+                  "    pm.expect(json.reason).to.eql('dismissed_max');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "url": {
+              "raw": "{{baseUrl}}/passkey/should-prompt?deviceId=device-c&supportsPasskeys=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["passkey", "should-prompt"],
+              "query": [
+                { "key": "deviceId", "value": "device-c" },
+                { "key": "supportsPasskeys", "value": "true" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Phase 7: Final State",
+      "item": [
+        {
+          "name": "7.1 Login activity log",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Activity log has entries', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().length).to.be.above(5);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+            "url": { "raw": "{{baseUrl}}/me/activity", "host": ["{{baseUrl}}"], "path": ["me", "activity"] }
+          }
+        },
+        {
+          "name": "7.2 Full DB dump",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('DB has expected data', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.users.length).to.eql(1);",
+                  "    pm.expect(json.credentials.length).to.eql(1);",
+                  "    pm.expect(json.login_activity.length).to.be.above(5);",
+                  "    pm.expect(json.prompt_dismissals.length).to.eql(1);",
+                  "    console.log('All phases completed!');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/db", "host": ["{{baseUrl}}"], "path": ["db"] }
+          }
+        }
+      ]
+    }
+  ]
+}
