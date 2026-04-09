@@ -199,14 +199,16 @@ app.post("/passkey/login/options", (req, res) => {
     return;
   }
 
+  const challengeId = crypto.randomUUID();
   const challenge = crypto.randomBytes(32).toString("base64url");
   db.run(
-    "INSERT OR REPLACE INTO challenges (key, challenge, expiresAt) VALUES (?, ?, ?)",
-    [`passkey-login:${userId}`, challenge, Date.now() + 60_000],
+    "INSERT INTO challenges (key, challenge, expiresAt) VALUES (?, ?, ?)",
+    [challengeId, challenge, Date.now() + 60_000],
   );
 
-  console.log(`[Passkey Login Options] userId=${userId} allowCredentials=${creds.length}`);
+  console.log(`[Passkey Login Options] userId=${userId} challengeId=${challengeId.slice(0, 8)}...`);
   res.json({
+    challengeId,
     challenge,
     rpId: "localhost",
     allowCredentials: creds,
@@ -216,7 +218,12 @@ app.post("/passkey/login/options", (req, res) => {
 
 // POST /passkey/login/verify — verify signature
 app.post("/passkey/login/verify", (req, res) => {
-  const { userId, credentialId, signature, deviceId } = req.body;
+  const { challengeId, userId, credentialId, signature, deviceId } = req.body;
+
+  if (!challengeId) {
+    res.status(400).json({ error: "challengeId is required" });
+    return;
+  }
 
   const cred = db
     .query("SELECT * FROM credentials WHERE credentialId = ? AND userId = ?")
@@ -228,8 +235,7 @@ app.post("/passkey/login/verify", (req, res) => {
     return;
   }
 
-  const key = `passkey-login:${userId}`;
-  const stored = db.query("SELECT * FROM challenges WHERE key = ?").get(key) as {
+  const stored = db.query("SELECT * FROM challenges WHERE key = ?").get(challengeId) as {
     challenge: string;
     expiresAt: number;
   } | null;
@@ -243,7 +249,7 @@ app.post("/passkey/login/verify", (req, res) => {
   verifier.update(stored.challenge);
   const valid = verifier.verify(cred.publicKey, signature, "base64url");
 
-  db.run("DELETE FROM challenges WHERE key = ?", [key]);
+  db.run("DELETE FROM challenges WHERE key = ?", [challengeId]);
 
   if (!valid) {
     logActivity({ userId, method: "passkey", success: false, deviceId, credentialId, detail: "Invalid signature" });
@@ -276,18 +282,20 @@ app.post("/passkey/register/options", (req, res) => {
 
   const user = db.query("SELECT email FROM users WHERE id = ?").get(session.userId) as { email: string } | null;
 
+  const challengeId = crypto.randomUUID();
   const challenge = crypto.randomBytes(32).toString("base64url");
   db.run(
-    "INSERT OR REPLACE INTO challenges (key, challenge, expiresAt) VALUES (?, ?, ?)",
-    [`passkey-register:${session.userId}`, challenge, Date.now() + 60_000],
+    "INSERT INTO challenges (key, challenge, expiresAt) VALUES (?, ?, ?)",
+    [challengeId, challenge, Date.now() + 60_000],
   );
 
   const existing = db
     .query("SELECT credentialId, deviceName FROM credentials WHERE userId = ?")
     .all(session.userId) as { credentialId: string; deviceName: string }[];
 
-  console.log(`[Passkey Register Options] userId=${session.userId}`);
+  console.log(`[Passkey Register Options] userId=${session.userId} challengeId=${challengeId.slice(0, 8)}...`);
   res.json({
+    challengeId,
     challenge,
     rp: { id: "localhost", name: "Everfit" },
     user: { id: session.userId, name: user?.email || session.userId },
@@ -300,10 +308,14 @@ app.post("/passkey/register/verify", (req, res) => {
   const session = requireAuth(req, res);
   if (!session) return;
 
-  const { publicKey, credentialId, signature, deviceName } = req.body;
-  const key = `passkey-register:${session.userId}`;
+  const { challengeId, publicKey, credentialId, signature, deviceName } = req.body;
 
-  const stored = db.query("SELECT * FROM challenges WHERE key = ?").get(key) as {
+  if (!challengeId) {
+    res.status(400).json({ error: "challengeId is required" });
+    return;
+  }
+
+  const stored = db.query("SELECT * FROM challenges WHERE key = ?").get(challengeId) as {
     challenge: string;
     expiresAt: number;
   } | null;
@@ -316,6 +328,8 @@ app.post("/passkey/register/verify", (req, res) => {
   const verifier = crypto.createVerify("SHA256");
   verifier.update(stored.challenge);
   const valid = verifier.verify(publicKey, signature, "base64url");
+
+  db.run("DELETE FROM challenges WHERE key = ?", [challengeId]);
 
   if (!valid) {
     res.status(401).json({ error: "Invalid signature" });
@@ -332,7 +346,6 @@ app.post("/passkey/register/verify", (req, res) => {
     "INSERT INTO credentials (credentialId, userId, publicKey, deviceName) VALUES (?, ?, ?, ?)",
     [credentialId, session.userId, publicKey, deviceName || "unknown"],
   );
-  db.run("DELETE FROM challenges WHERE key = ?", [key]);
 
   const total = db
     .query("SELECT COUNT(*) as count FROM credentials WHERE userId = ?")

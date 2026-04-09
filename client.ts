@@ -56,6 +56,7 @@ async function registerPasskey(device: ReturnType<typeof generateDevice>, token:
   return api("/passkey/register/verify", {
     token,
     body: {
+      challengeId: opts.data.challengeId,
       publicKey: device.publicKeyPem,
       credentialId: device.credentialId,
       signature,
@@ -68,7 +69,7 @@ async function passkeyLogin(device: ReturnType<typeof generateDevice>, deviceId:
   const opts = await api("/passkey/login/options", { body: { userId: USER_ID } });
   const signature = sign(device.privateKey, opts.data.challenge);
   return api("/passkey/login/verify", {
-    body: { userId: USER_ID, credentialId: device.credentialId, signature, deviceId },
+    body: { challengeId: opts.data.challengeId, userId: USER_ID, credentialId: device.credentialId, signature, deviceId },
     expectFail,
   });
 }
